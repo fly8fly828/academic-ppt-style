@@ -25,6 +25,8 @@ from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
+from seminar_template import SeminarMixin, get_seminar_theme
+
 # ---------------- Palette ----------------
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 BLACK = RGBColor(0x1A, 0x1A, 0x1A)
@@ -425,15 +427,25 @@ def _set_line_dash(shape, dash: str = "dash"):
     prst.set("val", dash)
 
 
-class StyleDeck:
-    """High-level builder enforcing personal academic PPT standards (v2)."""
+class StyleDeck(SeminarMixin):
+    """High-level builder enforcing personal academic PPT standards (v2 + optional seminar template)."""
 
-    def __init__(self, mode: str = "formal", zh_font: str = "Microsoft YaHei"):
-        if mode not in ("formal", "concise"):
-            raise ValueError("mode must be 'formal' or 'concise'")
+    def __init__(
+        self,
+        mode: str = "formal",
+        zh_font: str = "Microsoft YaHei",
+        theme: str = "blue",
+        institution: str = "",
+        logo_path: str = "",
+    ):
+        if mode not in ("formal", "concise", "seminar"):
+            raise ValueError("mode must be 'formal', 'concise', or 'seminar'")
         self.mode = mode
         self.zh_font = zh_font
         self.en_font = "Times New Roman"
+        self.seminar_theme = get_seminar_theme(theme)
+        self.institution = institution
+        self.logo_path = logo_path
         self.prs = Presentation()
         self.prs.slide_width = SLIDE_W
         self.prs.slide_height = SLIDE_H
@@ -487,7 +499,12 @@ class StyleDeck:
         subtitle: str = "",
         meta_lines: Optional[Sequence[str]] = None,
         date_text: str = "",
+        **kwargs,
     ):
+        if self.mode == "seminar":
+            return self._seminar_add_cover(
+                title=title, subtitle=subtitle, meta_lines=meta_lines, date_text=date_text, **kwargs
+            )
         slide = self._new_slide(count_page=True)
         if self.mode == "formal":
             if subtitle:
@@ -583,6 +600,8 @@ class StyleDeck:
 
     # ---------------- TOC (Upgraded Navy Formal TOC) ----------------
     def add_toc(self, sections: Sequence[str], subtitles: Optional[Sequence[str]] = None):
+        if self.mode == "seminar":
+            return self._seminar_add_toc(sections=sections, subtitles=subtitles)
         slide = self._new_slide(count_page=True)
         left_w = 4.45 if self.mode == "formal" else 4.6
         left_bg = self._add_clean_shape(
@@ -728,7 +747,15 @@ class StyleDeck:
         section_num: str = "",
         process_steps: Optional[Sequence[str]] = None,
         active_step: int = -1,
+        show_page_num: bool = False,
     ):
+        if self.mode == "seminar":
+            return self._seminar_add_content_slide(
+                section_title=section_title,
+                subtitle=subtitle,
+                section_num=section_num,
+                show_page_num=show_page_num,
+            )
         slide = self._new_slide(count_page=True)
         if self.mode == "formal":
             dot = self._add_clean_shape(
@@ -1203,7 +1230,9 @@ class StyleDeck:
             pPr.set("indent", str(-int(Inches(0.36))))
         return tb
 
-    def add_ending(self, main_text: str = "敬请各位老师批评指正！", sub_text: str = "THANKS"):
+    def add_ending(self, main_text: str = "敬请各位老师批评指正！", sub_text: str = "THANKS", **kwargs):
+        if self.mode == "seminar":
+            return self._seminar_add_ending(main_text=main_text, sub_text=sub_text, **kwargs)
         slide = self._new_slide(count_page=False)
         band = self._add_clean_shape(
             slide, MSO_SHAPE.RECTANGLE, Inches(0), Inches(2.25), SLIDE_W, Inches(3.0)

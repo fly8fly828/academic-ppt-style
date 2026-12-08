@@ -40,3 +40,9 @@
   - 圆点 `• `（默认），或
   - 数字序号 `1. ` `2. ` `3. `（`numbered=True`），或
   - 无符号直接用 **加粗关键词：** 开头。
+
+---
+
+## 5. 可选模式 C：组会文献卡片版（`seminar`）
+
+不改变原有 `formal` / `concise` 默认设置。需要使用现代学术卡片风、文献汇报模块化版式或一键切换高校主题色（`blue` 学术蓝 / `green` 雅典绿 / `purple` 品质紫 / `red` 端庄红）时，调用 `StyleDeck(mode="seminar", theme="blue")` 即可，完整组件说明见 [references/seminar-template-guide.md](references/seminar-template-guide.md)。

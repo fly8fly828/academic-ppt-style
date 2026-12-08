@@ -1,6 +1,6 @@
 ---
 name: academic-ppt-style
-description: 生成符合个人理工科/学术答辩审美的原生 .pptx 幻灯片。每当用户要求制作实验汇报、竞赛答辩、课程展示、立项/中期/结题答辩、科研组会 PPT，或希望生成结构严谨、图文并茂、中英分字体（中文微软雅黑/宋体、英文数字 Times New Roman、变量斜体）、严格学术三线表的演示文稿时，务必触发此技能。支持“详尽正式版（formal）”与“简约答辩版（concise）”双模式。
+description: 生成符合个人理工科/学术答辩审美的原生 .pptx 幻灯片。每当用户要求制作实验汇报、竞赛答辩、课程展示、立项/中期/结题答辩、科研组会或文献汇报 PPT，或希望生成结构严谨、图文并茂、中英分字体（中文微软雅黑/宋体、英文数字 Times New Roman、变量斜体）、严格学术三线表的演示文稿时，务必触发此技能。默认支持“详尽正式版（formal）”与“简约答辩版（concise）”双模式，并内置可选扩展模板“组会文献卡片版（seminar，支持蓝/绿/紫/红四套主题色）”。
 ---
 
 # 个人学术与理工科答辩 PPT 制作技能（academic-ppt-style）
@@ -22,8 +22,12 @@ description: 生成符合个人理工科/学术答辩审美的原生 .pptx 幻�
   - 目录：左侧学院深蓝“目录” + 右侧 `01`–`05` 清单与细灰分隔线。
   - 页眉：`01 章节名` + 深蓝实线（同样支持右上角步骤进度条），正文首行 `➢ 小节标题`，右下角带浅灰页码。
   - 底部：无底色条，用 `add_concise_conclusion()` 输出居中的学术红结论句；纯文字总结/创新/展望页允许使用**极浅灰底（`#F2F4F7`）扁平无阴影圆角卡片**分块。
+- **`seminar`（可选模板：组会文献卡片版 / 现代学术卡片风）**：
+  - **触发规则**：默认不改变 `formal`/`concise` 的自动选择；仅当用户明确要求使用“组会文献模板 / 学术卡片模板 / seminar 模板 / 换高校主题色（学术蓝/雅典绿/品质紫/端庄红）”时启用 `StyleDeck(mode="seminar", theme="blue"|"green"|"purple"|"red", institution="...")`。
+  - **视觉特征**：标志性「左上主色实心方块编号（`01`–`08`）+ 主色粗体标题 + 右上可选机构角标/Logo + 细通栏线」页眉；模块化「深色顶栏白字卡片 + 1pt 蓝灰虚线边框容器」；丰富的流程图/树形/阶梯/进度胶囊组件；底部强收束结论条（深色横幅 / 左标签条 / 虚线条）；支持深色满版与白底左色带两种封面。
+  - 详见 [references/seminar-template-guide.md](references/seminar-template-guide.md)。
 
-> 详细坐标、网格与版式骨架见 [references/layout-guide.md](references/layout-guide.md)。
+> 详细坐标、网格与版式骨架见 [references/layout-guide.md](references/layout-guide.md) 与 [references/seminar-template-guide.md](references/seminar-template-guide.md)。
 
 ## 2. 不可违背的审美铁律
 

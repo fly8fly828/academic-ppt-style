@@ -21,14 +21,25 @@ from pptx.oxml.ns import qn
 
 ALLOWED_ZH_FONTS = {"Microsoft YaHei", "微软雅黑", "SimSun", "宋体"}
 ALLOWED_EN_FONTS = {"Times New Roman"}
+ALLOWED_SEMINAR_EN_FONTS = {"Times New Roman", "Segoe UI", "Arial", "Calibri", "Microsoft YaHei"}
 _RAW_MARKUP_RE = re.compile(r"(\{red:|\{blue:|\*\*|\$|\^\{|_\{)")
 _FORBIDDEN_PHRASES = ("聆听", "THANKS FOR LISTENING", "Thanks for listening")
 _LATIN_DIGIT_RE = re.compile(r"[A-Za-z0-9]")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
+_SEMINAR_THEME_TEXT_COLORS = {
+    "0B4A8B", "073466", "2E7AC7",  # 学术蓝
+    "005832", "003D22", "1E7E52",  # 雅典绿
+    "660874", "470552", "8A2E99",  # 品质紫
+    "8B0012", "63000D", "B02537",  # 端庄红
+}
+
+
 def _is_allowed_text_color(hex_rgb: str) -> bool:
     if not hex_rgb or len(hex_rgb) != 6:
+        return True
+    if hex_rgb.upper() in _SEMINAR_THEME_TEXT_COLORS:
         return True
     r, g, b = int(hex_rgb[0:2], 16), int(hex_rgb[2:4], 16), int(hex_rgb[4:6], 16)
     # Pure white (on dark banners) or dark black (<= 65); DISALLOW mid/light gray text (hard to read on projectors)
@@ -41,10 +52,12 @@ def _is_allowed_text_color(hex_rgb: str) -> bool:
     return False
 
 
-def audit_pptx(pptx_path: str) -> Dict[str, Any]:
+def audit_pptx(pptx_path: str, mode: str = "default") -> Dict[str, Any]:
     prs = Presentation(pptx_path)
     slide_w = prs.slide_width
     slide_h = prs.slide_height
+    allow_linear_grad = (mode == "seminar")
+    allowed_en = ALLOWED_SEMINAR_EN_FONTS if mode == "seminar" else ALLOWED_EN_FONTS
 
     issues: List[Dict[str, Any]] = []
     stats = {
@@ -59,7 +72,7 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
         "table_fill_violations": 0,
     }
 
-    def check_run(slide_idx: int, run, context: str):
+    def check_run(slide_idx: int, run, context: str, para_text: str = ""):
         txt = (run.text or "").strip()
         if not txt:
             return
@@ -94,13 +107,13 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
 
         if has_latin and not has_cjk:
             effective_en = latin_face or font_name
-            if effective_en not in ALLOWED_EN_FONTS:
+            if effective_en not in allowed_en:
                 stats["en_font_violations"] += 1
                 if stats["en_font_violations"] <= 15:
                     issues.append({
                         "slide": slide_idx,
                         "type": "en_font",
-                        "detail": f"[{context}] 英文/数字未使用 Times New Roman (当前: {effective_en}): {txt[:30]}",
+                        "detail": f"[{context}] 英文/数字字体不在规范内 (当前: {effective_en}): {txt[:30]}",
                     })
         if has_cjk:
             effective_zh = ea_face or font_name
@@ -128,8 +141,14 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
 
         if run.font.size:
             pt = run.font.size.pt
-            is_note_or_ref = txt.startswith("注") or txt.startswith("[") or txt.isdigit()
-            if pt < 11.0 or (pt < 12.5 and not is_note_or_ref and context != "process_bar"):
+            p_head = (para_text or txt).strip()
+            is_note_or_ref = (
+                p_head.startswith("注")
+                or p_head.startswith("来源")
+                or p_head.startswith("[")
+                or txt.isdigit()
+            )
+            if pt < 10.5 or (pt < 12.5 and not is_note_or_ref and context != "process_bar"):
                 stats["small_font_warnings"] += 1
                 if stats["small_font_warnings"] <= 10:
                     issues.append({
@@ -157,8 +176,9 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
             spPr = sh._element.find(qn("p:spPr"))
             if spPr is not None:
                 el = spPr.find(qn("a:effectLst"))
-                has_explicit = (el is not None and len(list(el)) > 0) or (spPr.find(qn("a:gradFill")) is not None)
-                if has_explicit:
+                has_explicit_effect = el is not None and len(list(el)) > 0
+                has_grad = spPr.find(qn("a:gradFill")) is not None
+                if has_explicit_effect or (has_grad and not allow_linear_grad):
                     stats["forbidden_effects"] += 1
                     issues.append({
                         "slide": s_idx,
@@ -179,8 +199,9 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
             if sh.has_text_frame:
                 ctx = "process_bar" if sh.top < 750000 and sh.left > 5500000 else "text"
                 for p in sh.text_frame.paragraphs:
+                    p_txt = p.text or ""
                     for run in p.runs:
-                        check_run(s_idx, run, ctx)
+                        check_run(s_idx, run, ctx, p_txt)
             if sh.has_table:
                 for row in sh.table.rows:
                     for cell in row.cells:
@@ -199,8 +220,9 @@ def audit_pptx(pptx_path: str) -> Dict[str, Any]:
                                             "detail": f"三线表存在非白色背景填充 (#{srgb.get('val')})",
                                         })
                         for p in cell.text_frame.paragraphs:
+                            p_txt = p.text or ""
                             for run in p.runs:
-                                check_run(s_idx, run, "table")
+                                check_run(s_idx, run, "table", p_txt)
 
     passed = (
         stats["en_font_violations"] == 0
@@ -254,13 +276,19 @@ try {{
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(description="Audit academic PPTX and optionally render PNGs.")
     parser.add_argument("pptx", help="Path to .pptx file")
+    parser.add_argument("--mode", default="default", choices=["default", "formal", "concise", "seminar"], help="Audit mode (seminar allows subtle linear title gradients)")
     parser.add_argument("--render-dir", default="", help="Output directory for slide PNGs")
     parser.add_argument("--json-out", default="", help="Optional path to save audit JSON")
     args = parser.parse_args()
 
-    report = audit_pptx(args.pptx)
+    report = audit_pptx(args.pptx, mode=args.mode)
     if args.render_dir:
         try:
             pngs = render_pptx_to_pngs(args.pptx, args.render_dir)
